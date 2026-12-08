@@ -1,3 +1,4 @@
+
 # Dependencies
 node_modules/
 
@@ -5,7 +6,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 
-# Environment variables
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
@@ -28,3 +29,13 @@ coverage/
 # Temporary files
 .tmp/
 .cache/
+
+# Generated Prisma client
+src/generated/prisma/
+generated/prisma/
+
+# Local AI coding assistant configuration
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
