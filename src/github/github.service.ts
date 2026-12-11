@@ -42,20 +42,37 @@ export class GithubService {
 
     const githubError = error as {
       status?: number;
+      message?: string;
       response?: {
         headers?: Record<string, string | undefined>;
+        data?: {
+          message?: string;
+        };
       };
     };
 
     const status = githubError.status;
     const headers = githubError.response?.headers;
 
-    // GitHub primary or secondary rate limit.
+    // Normalize header names because HTTP headers are case-insensitive.
+    const normalizedHeaders = Object.fromEntries(
+      Object.entries(headers ?? {}).map(([key, value]) => [
+        key.toLowerCase(),
+        value,
+      ]),
+    );
+
+    const githubMessage = githubError.response?.data?.message ?? '';
+    const errorMessage = githubError.message ?? '';
+
+    // Detect primary and secondary GitHub rate-limit responses.
     const isRateLimited =
       status === 429 ||
       (status === 403 &&
-        (headers?.['x-ratelimit-remaining'] === '0' ||
-          headers?.['retry-after'] !== undefined));
+        (normalizedHeaders['x-ratelimit-remaining'] === '0' ||
+          normalizedHeaders['retry-after'] !== undefined ||
+          /rate limit|abuse detection/i.test(githubMessage) ||
+          /rate limit|abuse detection/i.test(errorMessage)));
 
     if (isRateLimited) {
       throw new HttpException(

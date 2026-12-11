@@ -10,11 +10,18 @@ import { ListAgentRunsDto } from './dto/list-agent-runs.dto.js';
 import { AgentRunStatus } from '../generated/prisma/client.js';
 import { UpdateAgentRunStatusDto } from './dto/update-agent-run-status.dto.js';
 
+import { IssueAnalysisService } from './issue-analysis.service.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
 @Injectable()
 export class AgentsService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly issueAnalysisService: IssueAnalysisService,
+  ) {}
 
   async analyzeIssue(dto: AnalyzeIssueDto) {
+    // Step 1: Create the agent run.
     const agentRun = await this.databaseService.agentRun.create({
       data: {
         repositoryUrl: dto.repositoryUrl,
@@ -23,10 +30,41 @@ export class AgentsService {
       },
     });
 
-    return {
-      message: 'Agent run created successfully',
-      data: agentRun,
-    };
+    // Step 2: Mark the agent run as PROCESSING.
+    await this.updateAgentRunStatus(agentRun.id, {
+      status: AgentRunStatus.PROCESSING,
+    });
+
+    try {
+      // Step 3: Perform AI-powered issue analysis.
+      const analysis = await this.issueAnalysisService.analyzeIssue(
+        dto.repositoryUrl,
+        dto.issueTitle,
+        dto.issueDescription,
+      );
+
+      // Step 4: Save the result and mark the run as COMPLETED.
+      const completedRun = await this.updateAgentRunStatus(agentRun.id, {
+        status: AgentRunStatus.COMPLETED,
+        result: { ...analysis } as Prisma.InputJsonObject,
+      });
+
+      return {
+        message: 'Issue analyzed successfully',
+        data: completedRun.data,
+      };
+    } catch {
+      // Step 5: Preserve the run and record a sanitized failure.
+      const failedRun = await this.updateAgentRunStatus(agentRun.id, {
+        status: AgentRunStatus.FAILED,
+        error: 'AI issue analysis failed. Please retry later.',
+      });
+
+      return {
+        message: 'Issue analysis failed',
+        data: failedRun.data,
+      };
+    }
   }
 
   async getAgentRun(id: string) {
